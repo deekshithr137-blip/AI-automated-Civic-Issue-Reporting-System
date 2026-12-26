@@ -5,14 +5,27 @@ from pathlib import Path
 
 import numpy as np
 import tensorflow as tf
+from keras import callbacks, layers, models
 from PIL import Image
-from keras import layers, models
 
 CLASSES = ['Pothole', 'Garbage', 'Water Leakage', 'Drainage Problem', 'Streetlight Problem']
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp'}
 IMAGE_SIZE = (224, 224)
 SPLITS = ('train', 'validation', 'test')
 SPLIT_RATIOS = (0.7, 0.2, 0.1)
+
+
+def resolve_category_dir(data_dir, category):
+    """Find a category folder case-insensitively so training works on Linux and Windows."""
+    exact_path = Path(data_dir) / category
+    if exact_path.is_dir():
+        return exact_path
+    target = category.lower()
+    if Path(data_dir).is_dir():
+        for child in Path(data_dir).iterdir():
+            if child.is_dir() and child.name.lower() == target:
+                return child
+    return exact_path
 
 
 def build_splits(data_dir, seed):
@@ -22,13 +35,15 @@ def build_splits(data_dir, seed):
     insufficient = []
 
     for label, category in enumerate(CLASSES):
-        category_dir = Path(data_dir) / category
-        image_paths = sorted(
-            path for path in category_dir.iterdir()
+        category_dir = resolve_category_dir(data_dir, category)
+        image_paths = (
+            sorted(
+                path for path in category_dir.iterdir()
+                if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
+            )
             if category_dir.is_dir()
-            and path.is_file()
-            and path.suffix.lower() in IMAGE_EXTENSIONS
-        ) if category_dir.is_dir() else []
+            else []
+        )
 
         if len(image_paths) < 10:
             insufficient.append(f'{category} ({len(image_paths)} images; need at least 10)')
@@ -63,6 +78,37 @@ def build_splits(data_dir, seed):
         )
 
     return splits, counts
+
+
+def compute_class_weights(train_counts):
+    total = sum(train_counts.values())
+    num_classes = len(CLASSES)
+    return {
+        index: float(total / (num_classes * max(1, train_counts[category])))
+        for index, category in enumerate(CLASSES)
+    }
+
+
+def compute_evaluation_details(y_true, y_pred):
+    num_classes = len(CLASSES)
+    matrix = np.zeros((num_classes, num_classes), dtype=int)
+    for actual, predicted in zip(y_true, y_pred):
+        matrix[actual, predicted] += 1
+
+    per_class = {}
+    for index, category in enumerate(CLASSES):
+        true_positive = int(matrix[index, index])
+        predicted_total = int(matrix[:, index].sum())
+        actual_total = int(matrix[index, :].sum())
+        precision = true_positive / predicted_total if predicted_total else 0.0
+        recall = true_positive / actual_total if actual_total else 0.0
+        per_class[category] = {
+            'precision': round(float(precision), 4),
+            'recall': round(float(recall), 4),
+            'support': actual_total,
+        }
+
+    return matrix.tolist(), per_class
 
 
 def make_dataset(samples, batch_size, seed, shuffle):
@@ -131,9 +177,27 @@ def main():
     validation = make_dataset(splits['validation'], args.batch_size, args.seed, shuffle=False)
     test = make_dataset(splits['test'], args.batch_size, args.seed, shuffle=False)
 
+    class_weight = compute_class_weights(counts['train'])
+    early_stop = callbacks.EarlyStopping(
+        monitor='val_loss',
+        patience=4,
+        restore_best_weights=True,
+    )
+
     model = create_model()
-    model.fit(train, validation_data=validation, epochs=args.epochs)
+    model.fit(
+        train,
+        validation_data=validation,
+        epochs=args.epochs,
+        class_weight=class_weight,
+        callbacks=[early_stop],
+    )
     test_metrics = model.evaluate(test, verbose=2, return_dict=True)
+
+    y_true = [label for _, label in splits['test']]
+    probabilities = model.predict(test, verbose=0)
+    y_pred = np.argmax(probabilities, axis=1).tolist()
+    confusion_matrix, per_class_metrics = compute_evaluation_details(y_true, y_pred)
 
     output_dir = Path(__file__).parent / 'saved_model'
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -141,12 +205,19 @@ def main():
     with (output_dir / 'class_names.json').open('w', encoding='utf-8') as file:
         json.dump(CLASSES, file)
     with (output_dir / 'evaluation.json').open('w', encoding='utf-8') as file:
-        json.dump({
-            'seed': args.seed,
-            'split_ratios': {'train': 0.7, 'validation': 0.2, 'test': 0.1},
-            'image_counts': counts,
-            'test_metrics': {name: float(value) for name, value in test_metrics.items()},
-        }, file, indent=2)
+        json.dump(
+            {
+                'seed': args.seed,
+                'split_ratios': {'train': 0.7, 'validation': 0.2, 'test': 0.1},
+                'image_counts': counts,
+                'class_weight': {CLASSES[i]: round(w, 4) for i, w in class_weight.items()},
+                'test_metrics': {name: float(value) for name, value in test_metrics.items()},
+                'per_class_metrics': per_class_metrics,
+                'confusion_matrix': confusion_matrix,
+            },
+            file,
+            indent=2,
+        )
 
     print('Saved model, class labels, and held-out test results to:', output_dir)
 

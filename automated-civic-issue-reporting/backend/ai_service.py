@@ -1,40 +1,91 @@
 import json
 import logging
 import os
+
 import numpy as np
 from PIL import Image
-CLASSES=['Pothole','Garbage','Water Leakage','Drainage Problem','Streetlight Problem']
-DEPTS={'Pothole':'Roads & Infrastructure','Garbage':'Sanitation','Water Leakage':'Water Supply','Drainage Problem':'Drainage','Streetlight Problem':'Electrical'}
+
+CLASSES = ['Pothole', 'Garbage', 'Water Leakage', 'Drainage Problem', 'Streetlight Problem']
+DEPTS = {
+    'Pothole': 'Roads & Infrastructure',
+    'Garbage': 'Sanitation',
+    'Water Leakage': 'Water Supply',
+    'Drainage Problem': 'Drainage',
+    'Streetlight Problem': 'Electrical',
+}
+IMAGE_SIZE = (224, 224)
+
+
 class Classifier:
-    def __init__(self,path):
-        self.model=None
-        self.classes=CLASSES
-        self.message='No trained CNN model is installed. Add labelled photos to deep_learning/dataset/<category>/, run train.py, then copy civic_cnn.keras and class_names.json to backend/saved_model.'
-        if not os.path.isfile(path): return
-        class_names_path=os.path.join(os.path.dirname(path),'class_names.json')
-        if not os.path.isfile(class_names_path):
-            self.message='The model is missing class_names.json. Retrain it with deep_learning/train.py and copy both output files.'
+    def __init__(self, path):
+        self.model = None
+        self.classes = CLASSES
+        self.message = (
+            'No trained CNN model is installed. Add labelled photos to '
+            'deep_learning/dataset/<category>/, run train.py, then copy '
+            'civic_cnn.keras and class_names.json to backend/saved_model.'
+        )
+        if not os.path.isfile(path):
             return
+
+        class_names_path = os.path.join(os.path.dirname(path), 'class_names.json')
+        if not os.path.isfile(class_names_path):
+            self.message = (
+                'The model is missing class_names.json. Retrain it with '
+                'deep_learning/train.py and copy both output files.'
+            )
+            return
+
         try:
-            with open(class_names_path,encoding='utf-8') as file:
-                class_names=json.load(file)
-            if (not isinstance(class_names,list) or
-                any(not isinstance(name,str) for name in class_names) or
-                len(class_names)!=len(CLASSES) or set(class_names)!=set(CLASSES)):
+            with open(class_names_path, encoding='utf-8') as file:
+                class_names = json.load(file)
+            if (
+                not isinstance(class_names, list)
+                or any(not isinstance(name, str) for name in class_names)
+                or len(class_names) != len(CLASSES)
+                or set(class_names) != set(CLASSES)
+            ):
                 raise ValueError('class_names.json must contain each configured category exactly once.')
+
             from keras.models import load_model
-            self.model=load_model(path,compile=False)
-            self.classes=class_names
-            self.message='CNN model loaded and ready.'
+
+            self.model = load_model(path, compile=False)
+            self.classes = class_names
+            self.message = 'CNN model loaded and ready.'
         except Exception:
-            logging.getLogger(__name__).exception('Could not load CNN model or labels from %s',path)
-            self.message='The CNN model or its class labels could not be loaded. Check the backend logs and retrain if needed.'
-    def predict(self,path):
+            logging.getLogger(__name__).exception('Could not load CNN model or labels from %s', path)
+            self.message = (
+                'The CNN model or its class labels could not be loaded. '
+                'Check the backend logs and retrain if needed.'
+            )
+
+    def predict(self, path):
         if self.model is None:
-            return {'mode':'unavailable','available':False,'predicted_category':None,'confidence':None,'department':None,'message':self.message}
-        im=np.asarray(Image.open(path).convert('RGB').resize((224,224)),dtype=np.float32)/255.0
-        probs=self.model.predict(im[None,...],verbose=0)[0]
-        if probs.ndim != 1 or len(probs) != len(self.classes):
+            return {
+                'mode': 'unavailable',
+                'available': False,
+                'predicted_category': None,
+                'confidence': None,
+                'department': None,
+                'message': self.message,
+            }
+
+        # The saved Keras model already contains layers.Rescaling(1.0 / 255),
+        # so feed float32 pixel values in [0, 255] without dividing by 255 again.
+        with Image.open(path) as source:
+            pixels = np.asarray(source.convert('RGB').resize(IMAGE_SIZE), dtype=np.float32)
+
+        probabilities = self.model.predict(pixels[None, ...], verbose=0)[0]
+        if probabilities.ndim != 1 or len(probabilities) != len(self.classes):
             raise ValueError('The CNN output does not match the configured issue categories.')
-        i=int(np.argmax(probs)); label=self.classes[i]
-        return {'mode':'trained','available':True,'predicted_category':label,'confidence':float(probs[i]),'department':DEPTS[label],'message':'Prediction generated by trained CNN.'}
+
+        best_index = int(np.argmax(probabilities))
+        label = self.classes[best_index]
+        return {
+            'mode': 'trained',
+            'available': True,
+            'predicted_category': label,
+            'confidence': float(probabilities[best_index]),
+            'department': DEPTS[label],
+            'message': 'Prediction generated by trained CNN.',
+        }

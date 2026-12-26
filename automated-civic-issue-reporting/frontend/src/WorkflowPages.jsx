@@ -241,6 +241,7 @@ export function Report() {
       return;
     }
     submitting.current = true;
+    const formElement = event.currentTarget;
     setBusy('submit');
     setError('');
     setNotice('');
@@ -264,7 +265,7 @@ export function Report() {
       setForm(emptyForm);
       setFile(null);
       setPrediction(null);
-      event.currentTarget.reset();
+      formElement?.reset();
     } catch (requestError) {
       setNotice('');
       setSubmittedReport(null);
@@ -357,31 +358,44 @@ export function Complaints() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
+  const activeRef = useRef(true);
+  const detailRequestRef = useRef(0);
 
   async function loadReports() {
     setLoading(true);
     setError('');
     try {
       const response = await api.get('/complaints', { params: { all: true } });
-      setRows(response.data);
+      if (activeRef.current) setRows(response.data);
     } catch (requestError) {
-      setError(requestError.response?.data?.error || 'Could not load reports. Check that you are signed in and the backend is running.');
+      if (activeRef.current) {
+        setError(requestError.response?.data?.error || 'Could not load reports. Check that you are signed in and the backend is running.');
+      }
     } finally {
-      setLoading(false);
+      if (activeRef.current) setLoading(false);
     }
   }
 
-  useEffect(() => { loadReports(); }, []);
+  useEffect(() => {
+    activeRef.current = true;
+    loadReports();
+    return () => { activeRef.current = false; };
+  }, []);
 
   async function showDetails(code) {
+    const requestId = ++detailRequestRef.current;
     setSelected(code);
     setDetail(null);
     setDetailError('');
     try {
       const response = await api.get(`/complaints/${code}`);
-      setDetail(response.data);
+      if (activeRef.current && detailRequestRef.current === requestId) {
+        setDetail(response.data);
+      }
     } catch (requestError) {
-      setDetailError(requestError.response?.data?.error || 'Could not load the report history. Try again.');
+      if (activeRef.current && detailRequestRef.current === requestId) {
+        setDetailError(requestError.response?.data?.error || 'Could not load the report history. Try again.');
+      }
     }
   }
 

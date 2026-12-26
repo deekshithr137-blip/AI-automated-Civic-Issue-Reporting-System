@@ -1,8 +1,11 @@
 import os
 import re
 import sqlite3
+import threading
+
 import mysql.connector
 from dotenv import load_dotenv
+
 load_dotenv()
 
 SQLITE_SCHEMA = """
@@ -18,7 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT UNIQUE NOT NULL,
     mobile TEXT,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'citizen',
+    role TEXT NOT NULL DEFAULT 'citizen' CHECK (role IN ('citizen', 'admin')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS complaints (
@@ -35,7 +38,9 @@ CREATE TABLE IF NOT EXISTS complaints (
     confidence REAL,
     ai_mode TEXT DEFAULT 'unavailable',
     department_id INTEGER REFERENCES departments(id),
-    status TEXT NOT NULL DEFAULT 'Submitted',
+    status TEXT NOT NULL DEFAULT 'Submitted' CHECK (
+        status IN ('Submitted', 'Verified', 'Assigned', 'In Progress', 'Resolved', 'Rejected')
+    ),
     is_archived INTEGER NOT NULL DEFAULT 0,
     resolution_remarks TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -67,6 +72,31 @@ INSERT OR IGNORE INTO departments(name, description) VALUES
     ('General Maintenance', 'Other civic issues');
 """
 
+_init_lock = threading.Lock()
+_initialized_target = None
+
+
+def db_backend():
+    return os.getenv('DB_BACKEND', 'mysql').lower()
+
+
+def sqlite_path():
+    path = os.getenv('SQLITE_DATABASE', 'civic_reporting.sqlite3')
+    if not os.path.isabs(path):
+        path = os.path.join(os.path.dirname(__file__), path)
+    return path
+
+
+def _current_target():
+    if db_backend() == 'sqlite':
+        return ('sqlite', sqlite_path())
+    return (
+        'mysql',
+        os.getenv('MYSQL_HOST', 'localhost'),
+        int(os.getenv('MYSQL_PORT', '3306')),
+        os.getenv('MYSQL_DATABASE', 'civic_reporting'),
+    )
+
 
 class SQLiteCursor:
     def __init__(self, cursor, dictionary):
@@ -75,7 +105,7 @@ class SQLiteCursor:
 
     def execute(self, query, params=()):
         query = query.replace("DATE_FORMAT(created_at,'%Y-%m')", "strftime('%Y-%m',created_at)")
-        query = re.sub(r"%s", "?", query)
+        query = re.sub(r'%s', '?', query)
         self._cursor.execute(query, params)
         return self
 
@@ -105,39 +135,64 @@ class SQLiteConnection:
         return getattr(self._connection, name)
 
 
-def db():
-    if os.getenv('DB_BACKEND', 'mysql').lower() == 'sqlite':
-        path = os.getenv('SQLITE_DATABASE', 'civic_reporting.sqlite3')
-        if not os.path.isabs(path):
-            path = os.path.join(os.path.dirname(__file__), path)
-        connection = sqlite3.connect(path)
-        connection.row_factory = sqlite3.Row
-        connection.execute('PRAGMA foreign_keys = ON')
-        connection.executescript(SQLITE_SCHEMA)
-        complaint_columns = {
-            row['name'] for row in connection.execute('PRAGMA table_info(complaints)')
-        }
-        if 'is_archived' not in complaint_columns:
-            connection.execute(
-                'ALTER TABLE complaints ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0'
-            )
-            connection.commit()
-        return SQLiteConnection(connection)
-    connection = mysql.connector.connect(
-        host=os.getenv('MYSQL_HOST','localhost'),
-        port=int(os.getenv('MYSQL_PORT','3306')),
-        user=os.getenv('MYSQL_USER','root'),
-        password=os.getenv('MYSQL_PASSWORD',''),
-        database=os.getenv('MYSQL_DATABASE','civic_reporting'),
-    )
-    cursor = connection.cursor()
-    try:
-        cursor.execute("SHOW COLUMNS FROM complaints LIKE 'is_archived'")
-        if cursor.fetchone() is None:
-            cursor.execute(
-                'ALTER TABLE complaints ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0'
-            )
-            connection.commit()
-    finally:
-        cursor.close()
+def _connect_sqlite():
+    connection = sqlite3.connect(sqlite_path())
+    connection.row_factory = sqlite3.Row
+    connection.execute('PRAGMA foreign_keys = ON')
     return connection
+
+
+def _connect_mysql():
+    return mysql.connector.connect(
+        host=os.getenv('MYSQL_HOST', 'localhost'),
+        port=int(os.getenv('MYSQL_PORT', '3306')),
+        user=os.getenv('MYSQL_USER', 'root'),
+        password=os.getenv('MYSQL_PASSWORD', ''),
+        database=os.getenv('MYSQL_DATABASE', 'civic_reporting'),
+    )
+
+
+def init_db(force=False):
+    """Initialize schema and apply lightweight column migrations once per target."""
+    global _initialized_target
+    target = _current_target()
+    with _init_lock:
+        if not force and _initialized_target == target:
+            return
+
+        if db_backend() == 'sqlite':
+            connection = _connect_sqlite()
+            try:
+                connection.executescript(SQLITE_SCHEMA)
+                columns = {
+                    row['name'] for row in connection.execute('PRAGMA table_info(complaints)')
+                }
+                if 'is_archived' not in columns:
+                    connection.execute(
+                        'ALTER TABLE complaints ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0'
+                    )
+                    connection.commit()
+            finally:
+                connection.close()
+        else:
+            connection = _connect_mysql()
+            cursor = connection.cursor()
+            try:
+                cursor.execute("SHOW COLUMNS FROM complaints LIKE 'is_archived'")
+                if cursor.fetchone() is None:
+                    cursor.execute(
+                        'ALTER TABLE complaints ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0'
+                    )
+                    connection.commit()
+            finally:
+                cursor.close()
+                connection.close()
+
+        _initialized_target = target
+
+
+def db():
+    init_db()
+    if db_backend() == 'sqlite':
+        return SQLiteConnection(_connect_sqlite())
+    return _connect_mysql()

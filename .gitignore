@@ -23,8 +23,9 @@ build/
 uploads/
 *.log
 
-# VS Code
+# IDE / local tooling
 .vscode/
+.postman/
 
-# Python cache
+# Test cache
 .pytest_cache/
