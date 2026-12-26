@@ -3,6 +3,7 @@ import os
 import re
 import sqlite3
 import uuid
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 import mysql.connector
@@ -32,6 +33,7 @@ ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 
 app = Flask(__name__)
 app.config['JWT_SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-only-change-me')
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=int(os.getenv('JWT_EXPIRES_HOURS', '24')))
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
 
 frontend_origins = [
@@ -53,7 +55,37 @@ lan_frontend_origin = re.compile(
     r'):(?:5173|8080)$'
 )
 CORS(app, origins=frontend_origins + [lan_frontend_origin])
-JWTManager(app)
+jwt = JWTManager(app)
+
+
+@jwt.token_in_blocklist_loader
+def is_token_revoked(_jwt_header, jwt_payload):
+    jti = jwt_payload.get('jti')
+    if not jti:
+        return True
+    connection = db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute('SELECT 1 FROM revoked_tokens WHERE jti=%s', (jti,))
+        return cursor.fetchone() is not None
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@jwt.revoked_token_loader
+def revoked_token_response(_jwt_header, _jwt_payload):
+    return jsonify(error='Token has been destroyed on logout. Please sign in again.'), 401
+
+
+@jwt.expired_token_loader
+def expired_token_response(_jwt_header, _jwt_payload):
+    return jsonify(error='Token has expired. Please sign in again.'), 401
+
+
+@jwt.unauthorized_loader
+def missing_token_response(reason):
+    return jsonify(error=reason or 'Authorization token required'), 401
 
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), os.getenv('UPLOAD_FOLDER', 'uploads'))
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -215,6 +247,37 @@ def login():
     )
     user_row.pop('password_hash')
     return jsonify(access_token=token, user=user_row)
+
+
+@app.post('/api/auth/logout')
+@jwt_required()
+def logout():
+    payload = get_jwt()
+    jti = payload['jti']
+    exp_ts = payload.get('exp')
+    expires_at = (
+        datetime.fromtimestamp(exp_ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+        if exp_ts
+        else None
+    )
+    now_str = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+    insert_sql = (
+        'INSERT OR IGNORE INTO revoked_tokens(jti,user_id,expires_at) VALUES(%s,%s,%s)'
+        if db_backend() == 'sqlite'
+        else 'INSERT IGNORE INTO revoked_tokens(jti,user_id,expires_at) VALUES(%s,%s,%s)'
+    )
+
+    connection = db()
+    cursor = connection.cursor()
+    try:
+        cursor.execute('DELETE FROM revoked_tokens WHERE expires_at IS NOT NULL AND expires_at < %s', (now_str,))
+        cursor.execute(insert_sql, (jti, current_user()['id'], expires_at))
+        connection.commit()
+    finally:
+        cursor.close()
+        connection.close()
+
+    return jsonify(message='Logged out and token destroyed')
 
 
 @app.get('/api/auth/me')

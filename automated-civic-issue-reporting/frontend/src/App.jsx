@@ -182,7 +182,8 @@ function Protected({ children, admin = false }) {
         <button
           className="nav-link w-full mt-10 text-left"
           type="button"
-          onClick={() => {
+          onClick={async () => {
+            await api.post('/auth/logout').catch(() => {});
             localStorage.removeItem('token');
             setUser(null);
             navigate('/', { replace: true });

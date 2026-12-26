@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS notifications (
     is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+    jti TEXT PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT,
+    revoked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 INSERT OR IGNORE INTO departments(name, description) VALUES
     ('Roads & Infrastructure', 'Roads and potholes'),
     ('Sanitation', 'Garbage and illegal dumping'),
@@ -183,7 +189,15 @@ def init_db(force=False):
                     cursor.execute(
                         'ALTER TABLE complaints ADD COLUMN is_archived TINYINT(1) NOT NULL DEFAULT 0'
                     )
-                    connection.commit()
+                cursor.execute(
+                    'CREATE TABLE IF NOT EXISTS revoked_tokens ('
+                    'jti VARCHAR(64) PRIMARY KEY,'
+                    'user_id INT,'
+                    'expires_at DATETIME NULL,'
+                    'revoked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,'
+                    'FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)'
+                )
+                connection.commit()
             finally:
                 cursor.close()
                 connection.close()
