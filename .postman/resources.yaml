@@ -1,0 +1,8 @@
+workspace:
+  id: 19b81ba0-13b0-4d81-81b2-f51d13711f33
+localResources:
+  specs:
+    - ../postman/specs/New Specification/New Specification.yaml
+resourceNameMappings:
+  specs:
+    - ../postman/specs/New Specification/New Specification.yaml: New Specification

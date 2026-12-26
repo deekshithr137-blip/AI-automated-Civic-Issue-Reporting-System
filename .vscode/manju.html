@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Insurance Application Form</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #eef2f7;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px #ccc;
+        }
+
+        h2 {
+            text-align: center;
+            color: #1565c0;
+        }
+
+        label {
+            display: block;
+            margin-top: 12px;
+            font-weight: bold;
+        }
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 10px;
+            margin-top: 5px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 20px;
+            background: #1565c0;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background: #0d47a1;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h2>Insurance Application Form</h2>
+
+        <form id="insuranceForm">
+
+            <label>Full Name</label>
+            <input type="text" name="fullname" required>
+
+            <label>Date of Birth</label>
+            <input type="date" name="dob" required>
+
+            <label>Gender</label>
+            <select name="gender" required>
+                <option value="">Select Gender</option>
+                <option>Male</option>
+                <option>Female</option>
+                <option>Other</option>
+            </select>
+
+            <label>Email Address</label>
+            <input type="email" name="email" required>
+
+            <label>Mobile Number</label>
+            <input type="tel" name="mobile" pattern="[0-9]{10}" required>
+
+            <label>Address</label>
+            <textarea name="address" rows="3" required></textarea>
+
+            <label>Insurance Type</label>
+            <select name="insurance" required>
+                <option value="">Select Insurance</option>
+                <option>Life Insurance</option>
+                <option>Health Insurance</option>
+                <option>Vehicle Insurance</option>
+                <option>Home Insurance</option>
+                <option>Travel Insurance</option>
+            </select>
+
+            <label>Insurance Amount (₹)</label>
+            <input type="number" name="amount" min="1" required>
+
+            <label>Nominee Name</label>
+            <input type="text" name="nominee" required>
+
+            <label>Nominee Relationship</label>
+            <input type="text" name="relationship" required>
+
+            <label>Policy Duration (Years)</label>
+            <input type="number" name="duration" min="1" required>
+
+            <button type="submit">Submit Application</button>
+
+        </form>
+    </div>
+
+    <script>
+        document.getElementById("insuranceForm")
+            .addEventListener("submit", function (event) {
+                event.preventDefault();
+
+                alert("Insurance Application Submitted Successfully!");
+
+                this.reset();
+            });
+    </script>
+
+</body>
+
+</html>

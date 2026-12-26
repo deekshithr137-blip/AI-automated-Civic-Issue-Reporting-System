@@ -1,0 +1,35 @@
+{
+  "seed": 42,
+  "split_ratios": {
+    "train": 0.7,
+    "validation": 0.2,
+    "test": 0.1
+  },
+  "image_counts": {
+    "train": {
+      "Pothole": 35,
+      "Garbage": 35,
+      "Water Leakage": 7,
+      "Drainage Problem": 35,
+      "Streetlight Problem": 35
+    },
+    "validation": {
+      "Pothole": 10,
+      "Garbage": 10,
+      "Water Leakage": 2,
+      "Drainage Problem": 10,
+      "Streetlight Problem": 10
+    },
+    "test": {
+      "Pothole": 5,
+      "Garbage": 5,
+      "Water Leakage": 1,
+      "Drainage Problem": 5,
+      "Streetlight Problem": 5
+    }
+  },
+  "test_metrics": {
+    "accuracy": 0.523809552192688,
+    "loss": 1.4756382703781128
+  }
+}

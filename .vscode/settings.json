@@ -1,0 +1,9 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}\\automated-civic-issue-reporting\\backend\\.venv\\Scripts\\python.exe",
+  "files.associations": {
+    "**/frontend/dist/**/*.css": "plaintext"
+  },
+  "css.customData": [
+    "./.vscode/tailwind.css-data.json"
+  ]
+}
