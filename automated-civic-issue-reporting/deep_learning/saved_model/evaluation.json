@@ -9,27 +9,144 @@
     "train": {
       "Pothole": 35,
       "Garbage": 35,
-      "Water Leakage": 7,
+      "Water Leakage": 14,
       "Drainage Problem": 35,
-      "Streetlight Problem": 35
+      "Streetlight Problem": 35,
+      "Illegal Dumping": 33,
+      "Public Property Damage": 34
     },
     "validation": {
       "Pothole": 10,
       "Garbage": 10,
-      "Water Leakage": 2,
+      "Water Leakage": 4,
       "Drainage Problem": 10,
-      "Streetlight Problem": 10
+      "Streetlight Problem": 10,
+      "Illegal Dumping": 10,
+      "Public Property Damage": 10
     },
     "test": {
       "Pothole": 5,
       "Garbage": 5,
-      "Water Leakage": 1,
+      "Water Leakage": 2,
       "Drainage Problem": 5,
-      "Streetlight Problem": 5
+      "Streetlight Problem": 5,
+      "Illegal Dumping": 5,
+      "Public Property Damage": 5
     }
   },
+  "class_weight": {
+    "Pothole": 0.902,
+    "Garbage": 0.902,
+    "Water Leakage": 2.2551,
+    "Drainage Problem": 0.902,
+    "Streetlight Problem": 0.902,
+    "Illegal Dumping": 0.9567,
+    "Public Property Damage": 0.9286
+  },
   "test_metrics": {
-    "accuracy": 0.523809552192688,
-    "loss": 1.4756382703781128
-  }
+    "accuracy": 0.8125,
+    "loss": 0.5606346726417542
+  },
+  "per_class_metrics": {
+    "Pothole": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 5
+    },
+    "Garbage": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 5
+    },
+    "Water Leakage": {
+      "precision": 1.0,
+      "recall": 0.5,
+      "support": 2
+    },
+    "Drainage Problem": {
+      "precision": 1.0,
+      "recall": 0.8,
+      "support": 5
+    },
+    "Streetlight Problem": {
+      "precision": 0.4286,
+      "recall": 0.6,
+      "support": 5
+    },
+    "Illegal Dumping": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 5
+    },
+    "Public Property Damage": {
+      "precision": 0.6,
+      "recall": 0.6,
+      "support": 5
+    }
+  },
+  "confusion_matrix": [
+    [
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      4,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      3
+    ]
+  ]
 }

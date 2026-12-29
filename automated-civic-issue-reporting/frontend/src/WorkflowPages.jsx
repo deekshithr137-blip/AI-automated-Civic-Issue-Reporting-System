@@ -3,7 +3,15 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import api, { uploadBase } from './api';
 import { useAuth } from './App';
 
-const categories = ['Pothole', 'Garbage', 'Water Leakage', 'Drainage Problem', 'Streetlight Problem'];
+const categories = [
+  'Pothole',
+  'Garbage',
+  'Water Leakage',
+  'Drainage Problem',
+  'Streetlight Problem',
+  'Illegal Dumping',
+  'Public Property Damage',
+];
 const statuses = ['Submitted', 'Verified', 'Assigned', 'In Progress', 'Resolved', 'Rejected'];
 const emptyForm = { title: '', description: '', category: '', address: '', latitude: '', longitude: '' };
 const maxImageSize = 8 * 1024 * 1024;

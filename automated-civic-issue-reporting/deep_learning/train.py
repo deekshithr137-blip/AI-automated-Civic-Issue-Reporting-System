@@ -8,7 +8,15 @@ import tensorflow as tf
 from keras import callbacks, layers, models
 from PIL import Image
 
-CLASSES = ['Pothole', 'Garbage', 'Water Leakage', 'Drainage Problem', 'Streetlight Problem']
+CLASSES = [
+    'Pothole',
+    'Garbage',
+    'Water Leakage',
+    'Drainage Problem',
+    'Streetlight Problem',
+    'Illegal Dumping',
+    'Public Property Damage',
+]
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp'}
 IMAGE_SIZE = (224, 224)
 SPLITS = ('train', 'validation', 'test')
@@ -16,14 +24,14 @@ SPLIT_RATIOS = (0.7, 0.2, 0.1)
 
 
 def resolve_category_dir(data_dir, category):
-    """Find a category folder case-insensitively so training works on Linux and Windows."""
+    """Find a category folder case-insensitively (allowing underscores for spaces)."""
     exact_path = Path(data_dir) / category
     if exact_path.is_dir():
         return exact_path
-    target = category.lower()
+    target = category.lower().replace('_', ' ')
     if Path(data_dir).is_dir():
         for child in Path(data_dir).iterdir():
-            if child.is_dir() and child.name.lower() == target:
+            if child.is_dir() and child.name.lower().replace('_', ' ') == target:
                 return child
     return exact_path
 
@@ -134,23 +142,46 @@ def make_dataset(samples, batch_size, seed, shuffle):
     return dataset.batch(batch_size).prefetch(tf.data.AUTOTUNE)
 
 
-def create_model():
-    model = models.Sequential([
-        layers.Input((*IMAGE_SIZE, 3)),
-        layers.Rescaling(1.0 / 255),
-        layers.RandomFlip('horizontal'),
-        layers.Conv2D(32, 3, activation='relu'),
-        layers.MaxPooling2D(),
-        layers.Conv2D(64, 3, activation='relu'),
-        layers.MaxPooling2D(),
-        layers.Conv2D(128, 3, activation='relu'),
-        layers.GlobalAveragePooling2D(),
-        layers.Dropout(0.3),
-        layers.Dense(128, activation='relu'),
-        layers.Dense(len(CLASSES), activation='softmax'),
-    ])
+def create_model(arch='mobilenetv2'):
+    if arch == 'custom':
+        model = models.Sequential([
+            layers.Input((*IMAGE_SIZE, 3)),
+            layers.Rescaling(1.0 / 255),
+            layers.RandomFlip('horizontal'),
+            layers.Conv2D(32, 3, activation='relu'),
+            layers.MaxPooling2D(),
+            layers.Conv2D(64, 3, activation='relu'),
+            layers.MaxPooling2D(),
+            layers.Conv2D(128, 3, activation='relu'),
+            layers.GlobalAveragePooling2D(),
+            layers.Dropout(0.3),
+            layers.Dense(128, activation='relu'),
+            layers.Dense(len(CLASSES), activation='softmax'),
+        ])
+    else:
+        base = tf.keras.applications.MobileNetV2(
+            input_shape=(*IMAGE_SIZE, 3),
+            include_top=False,
+            weights='imagenet',
+        )
+        base.trainable = False
+        inputs = layers.Input((*IMAGE_SIZE, 3))
+        x = layers.RandomFlip('horizontal')(inputs)
+        x = layers.RandomRotation(0.08)(x)
+        x = layers.RandomZoom(0.1)(x)
+        # MobileNetV2 expects inputs in [-1, 1]; keeping this inside the model
+        # lets backend/ai_service.py and predict.py pass [0, 255] float32 pixels.
+        x = layers.Rescaling(1.0 / 127.5, offset=-1.0)(x)
+        x = base(x, training=False)
+        x = layers.GlobalAveragePooling2D()(x)
+        x = layers.Dropout(0.35)(x)
+        x = layers.Dense(128, activation='relu')(x)
+        x = layers.Dropout(0.25)(x)
+        outputs = layers.Dense(len(CLASSES), activation='softmax')(x)
+        model = models.Model(inputs, outputs)
+
     model.compile(
-        optimizer='adam',
+        optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
         loss='sparse_categorical_crossentropy',
         metrics=['accuracy'],
     )
@@ -163,8 +194,9 @@ def main():
     )
     parser.add_argument('--data_dir', default='dataset')
     parser.add_argument('--epochs', type=int, default=15)
-    parser.add_argument('--batch_size', type=int, default=32)
+    parser.add_argument('--batch_size', type=int, default=16)
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--arch', choices=('mobilenetv2', 'custom'), default='mobilenetv2')
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1:
@@ -180,11 +212,11 @@ def main():
     class_weight = compute_class_weights(counts['train'])
     early_stop = callbacks.EarlyStopping(
         monitor='val_loss',
-        patience=4,
+        patience=5,
         restore_best_weights=True,
     )
 
-    model = create_model()
+    model = create_model(args.arch)
     model.fit(
         train,
         validation_data=validation,

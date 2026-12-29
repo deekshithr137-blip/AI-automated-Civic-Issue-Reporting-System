@@ -179,6 +179,16 @@ def parse_confidence(value):
     return score
 
 
+@app.get('/')
+def index():
+    return jsonify(
+        service='CivicPulse API',
+        status='ok',
+        health='/api/health',
+        ai_status='/api/ai/status',
+    )
+
+
 @app.get('/api/health')
 def health():
     return jsonify(status='ok')

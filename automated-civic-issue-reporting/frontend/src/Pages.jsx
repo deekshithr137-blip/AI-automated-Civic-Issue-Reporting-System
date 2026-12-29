@@ -36,7 +36,15 @@ ChartJS.register(
   Legend
 );
 
-const CATEGORIES = ['Pothole', 'Garbage', 'Water Leakage', 'Drainage Problem', 'Streetlight Problem'];
+const CATEGORIES = [
+  'Pothole',
+  'Garbage',
+  'Water Leakage',
+  'Drainage Problem',
+  'Streetlight Problem',
+  'Illegal Dumping',
+  'Public Property Damage',
+];
 const STATUSES = ['Submitted', 'Verified', 'Assigned', 'In Progress', 'Resolved', 'Rejected'];
 const PENDING_STATUSES = ['Submitted', 'Verified', 'Assigned'];
 const displayStatus = status => (status === 'Resolved' ? 'Solved' : status);

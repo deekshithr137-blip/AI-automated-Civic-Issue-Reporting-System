@@ -5,13 +5,23 @@ import os
 import numpy as np
 from PIL import Image
 
-CLASSES = ['Pothole', 'Garbage', 'Water Leakage', 'Drainage Problem', 'Streetlight Problem']
+CLASSES = [
+    'Pothole',
+    'Garbage',
+    'Water Leakage',
+    'Drainage Problem',
+    'Streetlight Problem',
+    'Illegal Dumping',
+    'Public Property Damage',
+]
 DEPTS = {
     'Pothole': 'Roads & Infrastructure',
     'Garbage': 'Sanitation',
     'Water Leakage': 'Water Supply',
     'Drainage Problem': 'Drainage',
     'Streetlight Problem': 'Electrical',
+    'Illegal Dumping': 'Sanitation',
+    'Public Property Damage': 'General Maintenance',
 }
 IMAGE_SIZE = (224, 224)
 
