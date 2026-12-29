@@ -1,7 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import api, { uploadBase } from './api';
 import { useAuth } from './App';
+
+const DEFAULT_MAP_CENTER = [12.9716, 77.5946];
+
+function LocationPickerEvents({ onPick }) {
+  useMapEvents({
+    click(event) {
+      onPick(event.latlng.lat, event.latlng.lng);
+    },
+  });
+  return null;
+}
+
+function LocationPickerCenter({ lat, lng }) {
+  const map = useMap();
+  useEffect(() => {
+    if (lat != null && lng != null) {
+      map.setView([lat, lng], Math.max(map.getZoom(), 15));
+    }
+  }, [map, lat, lng]);
+  return null;
+}
 
 const categories = [
   'Pothole',
@@ -136,7 +158,15 @@ export function Report() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submittedReport, setSubmittedReport] = useState(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const submitting = useRef(false);
+  const parsedLat = form.latitude !== '' ? Number(form.latitude) : NaN;
+  const parsedLng = form.longitude !== '' ? Number(form.longitude) : NaN;
+  const hasValidPin = (
+    Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90
+    && Number.isFinite(parsedLng) && parsedLng >= -180 && parsedLng <= 180
+  );
+  const pinPosition = hasValidPin ? [parsedLat, parsedLng] : null;
   const aiMessage = (aiStatus?.message || 'a trained model is not installed').replace(/[.!?]+$/, '');
 
   useEffect(() => {
@@ -209,23 +239,53 @@ export function Report() {
     }
   }
 
+  function setCoordinates(latitude, longitude) {
+    const lat = Number(latitude).toFixed(6);
+    const lng = Number(longitude).toFixed(6);
+    setForm(current => ({ ...current, latitude: lat, longitude: lng }));
+    setSubmittedReport(null);
+    setNotice('');
+    setError('');
+  }
+
+  function clearCoordinates() {
+    setForm(current => ({ ...current, latitude: '', longitude: '' }));
+  }
+
   function useGps() {
     if (!window.isSecureContext) {
-      setError('Browser GPS requires HTTPS on another computer. Enter the address manually, or leave the optional coordinates blank.');
+      setShowMapPicker(true);
+      setError('Browser GPS requires HTTPS on another device. Open the https:// URL or tap the map below to pin the location.');
       return;
     }
     if (!navigator.geolocation) {
-      setError('This browser does not support GPS location. Enter the address manually or leave the optional coordinates blank.');
+      setShowMapPicker(true);
+      setError('This browser does not support GPS location. Tap the map below to pin the location.');
       return;
     }
+    setBusy('gps');
+    setError('');
+    setNotice('Getting your GPS location…');
     navigator.geolocation.getCurrentPosition(
       position => {
-        updateField('latitude', position.coords.latitude);
-        updateField('longitude', position.coords.longitude);
-        setError('');
+        setCoordinates(position.coords.latitude, position.coords.longitude);
+        setShowMapPicker(true);
+        setNotice(`GPS location pinned (${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}).`);
+        setBusy('');
       },
-      () => setError('Location could not be read. Allow location access or enter the address manually; coordinates are optional.'),
-      { timeout: 10000, maximumAge: 60000 }
+      geoError => {
+        setNotice('');
+        setBusy('');
+        setShowMapPicker(true);
+        if (geoError.code === geoError.PERMISSION_DENIED) {
+          setError('Location permission denied. Allow location access in your browser settings, or tap the map below.');
+        } else if (geoError.code === geoError.TIMEOUT) {
+          setError('GPS timed out. Move to an open area, try again, or tap the map below.');
+        } else {
+          setError('Location is currently unavailable on this device. Tap the map below to pin the location.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   }
 
@@ -326,8 +386,33 @@ export function Report() {
           </select>
         </label>
         <div>
-          <button type="button" className="btn bg-slate-700" onClick={useGps}>Use my GPS location</button>
-          <p className="muted text-xs mt-2">GPS needs HTTPS on other computers. Coordinates are optional; an address is enough to submit a report.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn bg-slate-700" onClick={useGps} disabled={busy !== ''}>
+              {busy === 'gps' ? 'Getting GPS…' : 'Use my GPS location'}
+            </button>
+            <button type="button" className="btn secondary-btn" onClick={() => setShowMapPicker(open => !open)}>
+              {showMapPicker ? 'Hide map picker' : 'Pick location on map'}
+            </button>
+            {hasValidPin && (
+              <button type="button" className="btn secondary-btn" onClick={clearCoordinates}>Clear pin</button>
+            )}
+          </div>
+          <p className="muted text-xs mt-2">
+            GPS requires HTTPS on other devices. Over HTTP/LAN, click <b>Pick location on map</b> and tap the exact spot to auto-fill latitude and longitude.
+          </p>
+          {showMapPicker && (
+            <div className="map-card card mt-3">
+              <p className="muted text-xs mb-2 px-1">
+                Tap or click anywhere on the map to place the issue pin.
+              </p>
+              <MapContainer center={pinPosition || DEFAULT_MAP_CENTER} zoom={pinPosition ? 15 : 12} style={{ height: 300 }}>
+                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap" />
+                <LocationPickerEvents onPick={setCoordinates} />
+                <LocationPickerCenter lat={hasValidPin ? parsedLat : null} lng={hasValidPin ? parsedLng : null} />
+                {pinPosition && <Marker position={pinPosition} />}
+              </MapContainer>
+            </div>
+          )}
         </div>
         <FormField label="Address / landmark" value={form.address} onChange={event => updateField('address', event.target.value)} placeholder="Street, neighborhood, or landmark" />
         <div className="grid grid-cols-2 gap-3">

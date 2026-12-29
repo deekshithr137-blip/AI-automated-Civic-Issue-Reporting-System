@@ -1,9 +1,7 @@
 import axios from 'axios';
 
-const serverOrigin = `${window.location.protocol}//${window.location.hostname}:5000`;
-
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || `${serverOrigin}/api`,
+  baseURL: import.meta.env.VITE_API_URL || '/api',
 });
 
 api.interceptors.request.use(config => {
@@ -26,5 +24,5 @@ api.interceptors.response.use(
   }
 );
 
-export const uploadBase = import.meta.env.VITE_UPLOAD_URL || serverOrigin;
+export const uploadBase = import.meta.env.VITE_UPLOAD_URL || '';
 export default api;
