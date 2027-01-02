@@ -234,5 +234,5 @@ This project is built as an **academic / college demonstration**, not production
 - **Email:** deekshithr137@gmail.com
 - **GitHub:** [github.com/deekshithr137-blip](https://github.com/deekshithr137-blip)
 - **Repository:** [AI-automated-Civic-Issue-Reporting-System](https://github.com/deekshithr137-blip/AI-automated-Civic-Issue-Reporting-System)
-- **College / Department:** `[Your College & Department]`
+- **College / Department:** `[SEA COLLAGE OF ENIGINERRING AND TECHNOLOGY]`
 - **Academic Year:** `[2026–2027]`
